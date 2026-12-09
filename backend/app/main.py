@@ -774,3 +774,12 @@ def report(case_id: int, db: Session = Depends(get_db)):
     analysis = analyze_timeline([_art_to_dict(a) for a in arts], case_id=c.id)
     path = generate_report(c, c.evidence, arts, findings, analysis)
     return FileResponse(path, filename=path.name, media_type="application/pdf")
+
+
+# Mount production frontend build when available so port 8000 serves both SPA UI and REST APIs
+from fastapi.staticfiles import StaticFiles
+
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if FRONTEND_DIST.is_dir() and (FRONTEND_DIST / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=str(FRONTEND_DIST), html=True), name="frontend")
+
