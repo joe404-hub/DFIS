@@ -1,0 +1,28 @@
+title: Reconnaissance and Discovery via Command Prompt
+id: SIGMA-PROC-DISCOVERY-003
+status: stable
+description: Detects command-line reconnaissance including whoami, net user, ipconfig, or certutil downloading.
+author: DFIS Detection Engineering
+level: medium
+tags:
+  - attack.discovery
+  - attack.t1033
+  - attack.t1087
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_proc:
+    process|endswith:
+      - 'cmd.exe'
+      - 'powershell.exe'
+  selection_recon:
+    CommandLine|contains:
+      - 'whoami'
+      - 'net user'
+      - 'net localgroup'
+      - 'ipconfig /all'
+      - 'certutil -urlcache'
+  condition: selection_proc and selection_recon
+falsepositives:
+  - System administrator troubleshooting

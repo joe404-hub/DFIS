@@ -1,14 +1,11 @@
 import React from "react";
 import {
   ShieldCheck,
-  Database,
   BrainCircuit,
   FileSearch,
   ArrowRight,
   Activity,
   LockKeyhole,
-  Download,
-  FileText,
 } from "lucide-react";
 import "./Home.css";
 
@@ -42,29 +39,6 @@ export default function Home({ onNavigate }) {
         </button>
 
         <div className="header-actions">
-          {/* Direct Download Actions */}
-          <a
-            href="/DFIS_Executive_Presentation.pptx"
-            download="DFIS_Executive_Presentation.pptx"
-            className="header-signin"
-            style={{ textDecoration: "none", color: "#3dffae", borderColor: "rgba(61, 255, 174, 0.3)" }}
-            title="Download PowerPoint Presentation (.pptx)"
-          >
-            <Download size={14} />
-            Download PPTX
-          </a>
-
-          <a
-            href="/DFIS_Project_Documentation.docx"
-            download="DFIS_Project_Documentation.docx"
-            className="header-signin"
-            style={{ textDecoration: "none" }}
-            title="Download Project Documentation (.docx)"
-          >
-            <FileText size={14} />
-            DOCX
-          </a>
-
           <button
             type="button"
             onClick={() => onNavigate("signin")}
@@ -112,26 +86,6 @@ export default function Home({ onNavigate }) {
               Launch Investigation Console
               <ArrowRight size={18} />
             </button>
-
-            <a
-              href="/DFIS_Executive_Presentation.pptx"
-              download="DFIS_Executive_Presentation.pptx"
-              className="secondary-action"
-              style={{ textDecoration: "none", color: "#3dffae", borderColor: "rgba(61, 255, 174, 0.35)", background: "rgba(61, 255, 174, 0.08)" }}
-            >
-              <Download size={15} />
-              Download PPTX Presentation
-            </a>
-
-            <a
-              href="/DFIS_Project_Documentation.docx"
-              download="DFIS_Project_Documentation.docx"
-              className="secondary-action"
-              style={{ textDecoration: "none" }}
-            >
-              <FileText size={15} />
-              Project Doc (.docx)
-            </a>
           </div>
 
           {/* Capabilities Grid */}
@@ -248,10 +202,6 @@ export default function Home({ onNavigate }) {
         <span>Secure Investigation Environment</span>
         <span>•</span>
         <span>Air-Gapped Local LLM (llama3.2:3b)</span>
-        <span>•</span>
-        <a href="/DFIS_Executive_Presentation.pptx" download style={{ color: "#3dffae", textDecoration: "none" }}>Download PPTX</a>
-        <span>•</span>
-        <a href="/DFIS_Project_Documentation.docx" download style={{ color: "#8fa89d", textDecoration: "none" }}>Download DOCX</a>
         <span>•</span>
         <a href="/DFIS_Complete_Forensic_Evidence.zip" download style={{ color: "#3dffae", textDecoration: "none", fontWeight: 700 }}>Download Evidence (.ZIP)</a>
       </footer>

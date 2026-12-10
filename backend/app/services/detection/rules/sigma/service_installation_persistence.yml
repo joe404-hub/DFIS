@@ -1,0 +1,24 @@
+title: New System Service Installation for Persistence
+id: SIGMA-SVC-INSTALL-007
+status: stable
+description: Detects new Windows service installations (Event ID 7045 / service_install) indicative of persistence mechanisms.
+author: DFIS Detection Engineering
+level: high
+tags:
+  - attack.persistence
+  - attack.t1543.003
+logsource:
+  category: service_creation
+  product: windows
+detection:
+  selection_svc:
+    event_type:
+      - 'service_install'
+      - 'service_creation'
+  selection_evt:
+    event_id:
+      - '7045'
+      - 'service_install'
+  condition: selection_svc or selection_evt
+falsepositives:
+  - Software updates creating temporary maintenance services

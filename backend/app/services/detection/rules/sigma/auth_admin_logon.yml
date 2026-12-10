@@ -1,0 +1,24 @@
+title: Administrative Account Logon Observed
+id: SIGMA-AUTH-ADMIN-004
+status: stable
+description: Identifies administrative logon activity (Event ID 4624 / admin_logon) in security logs.
+author: DFIS Detection Engineering
+level: low
+tags:
+  - attack.initial_access
+  - attack.t1078
+logsource:
+  category: authentication
+  product: windows
+detection:
+  selection_logon:
+    event_type:
+      - 'admin_logon'
+      - 'logon'
+    user|contains:
+      - 'admin'
+      - 'SYSTEM'
+      - 'root'
+  condition: selection_logon
+falsepositives:
+  - Routine administrative maintenance

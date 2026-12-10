@@ -19,21 +19,218 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 import zipfile
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
-from app.db import EVIDENCE_DIR
+from app.db import EVIDENCE_DIR, ensure_secure_dir, secure_file_permissions
 from app.models import Artifact, Case, CustodyEvent, Evidence
 from app.services.detector import DetectionResult, detect_file_type
 from app.services.integrity import sha256_file
 from app.services.parsers import classify_skipped, parse_file
 from app.services.parsers.browser_parser import parse_with_diagnostics
 from app.services.timeline import build_timeline, fingerprint
+
+
+@dataclass
+class ArchiveQuotaLimits:
+    max_entries: int = 10_000
+    max_entry_bytes: int = 100 * 1024 * 1024       # 100 MiB
+    max_total_bytes: int = 1024 * 1024 * 1024     # 1 GiB
+    max_compression_ratio: float = 100.0          # 100:1
+    max_nested_depth: int = 2
+
+
+def get_archive_limits() -> ArchiveQuotaLimits:
+    """Load configurable archive extraction quotas from environment variables with safe defaults."""
+    def _parse_int(var: str, default: int, min_val: int = 1) -> int:
+        val = os.environ.get(var, "").strip()
+        if not val:
+            return default
+        try:
+            num = int(val)
+            return max(num, min_val)
+        except ValueError:
+            return default
+
+    def _parse_float(var: str, default: float, min_val: float = 1.0) -> float:
+        val = os.environ.get(var, "").strip()
+        if not val:
+            return default
+        try:
+            num = float(val)
+            return max(num, min_val)
+        except ValueError:
+            return default
+
+    return ArchiveQuotaLimits(
+        max_entries=_parse_int("DFIS_MAX_ARCHIVE_ENTRIES", 10_000),
+        max_entry_bytes=_parse_int("DFIS_MAX_ARCHIVE_ENTRY_BYTES", 100 * 1024 * 1024),
+        max_total_bytes=_parse_int("DFIS_MAX_ARCHIVE_TOTAL_BYTES", 1024 * 1024 * 1024),
+        max_compression_ratio=_parse_float("DFIS_MAX_ARCHIVE_COMPRESSION_RATIO", 100.0),
+        max_nested_depth=_parse_int("DFIS_MAX_ARCHIVE_NESTED_DEPTH", 2, min_val=1),
+    )
+
+
+def extract_archive_safely(
+    file_path: Path,
+    extract_dir: Path,
+    limits: Optional[ArchiveQuotaLimits] = None,
+    current_depth: int = 1,
+    cumulative_state: Optional[list[int]] = None,
+) -> Tuple[List[Tuple[Path, str]], Optional[str]]:
+    """Safely extract a ZIP archive with strict quota enforcement and path containment.
+
+    Guarantees:
+    - Verifies archive integrity with zipfile.is_zipfile and handles BadZipFile.
+    - Limits maximum entry count (DFIS_MAX_ARCHIVE_ENTRIES).
+    - Blocks encrypted or password-protected archive members.
+    - Blocks symbolic links, hard links, and special device files.
+    - Blocks path traversal (../, ..\\, absolute paths, NUL bytes, Windows drive letters).
+    - Enforces streaming uncompressed byte limits per entry (DFIS_MAX_ARCHIVE_ENTRY_BYTES).
+    - Enforces streaming cumulative uncompressed byte limits (DFIS_MAX_ARCHIVE_TOTAL_BYTES).
+    - Defends against Zip Bombs by monitoring compression ratios (DFIS_MAX_ARCHIVE_COMPRESSION_RATIO).
+    - Restricts nested archive extraction depth (DFIS_MAX_ARCHIVE_NESTED_DEPTH).
+    - Disallows duplicate destination paths.
+    - Uses O_CREAT | O_EXCL to prevent overwriting existing files.
+    - Cleans up partial extraction output on failure while leaving original container intact.
+
+    Returns:
+        (work_files, error_message): list of (absolute_path, relative_display_path) and error detail if failed.
+    """
+    if limits is None:
+        limits = get_archive_limits()
+
+    if cumulative_state is None:
+        cumulative_state = [0]
+
+    def _fail(msg: str) -> Tuple[List[Tuple[Path, str]], Optional[str]]:
+        try:
+            if extract_dir.exists():
+                for item in extract_dir.iterdir():
+                    if item.is_dir():
+                        shutil.rmtree(item, ignore_errors=True)
+                    else:
+                        item.unlink(missing_ok=True)
+        except Exception:
+            pass
+        return [], msg
+
+    if current_depth > limits.max_nested_depth:
+        return _fail(f"Archive exceeds maximum nested extraction depth quota ({current_depth} > {limits.max_nested_depth})")
+
+    if not zipfile.is_zipfile(file_path):
+        return _fail("File is not a valid ZIP archive or contains corrupted headers")
+
+    try:
+        zf = zipfile.ZipFile(file_path)
+    except Exception as exc:
+        return _fail(f"Failed to open ZIP archive: {exc}")
+
+    with zf:
+        infolist = zf.infolist()
+        if len(infolist) > limits.max_entries:
+            return _fail(f"Archive entry count quota exceeded ({len(infolist)} > {limits.max_entries} entries)")
+
+        cumulative_uncompressed = 0
+        extracted_destinations: set[str] = set()
+        canonical_extract_dir = extract_dir.resolve()
+
+        for member in infolist:
+            member_name = member.filename
+
+            # 1. Encrypted entry check (ZIP general purpose bit 0 indicates encryption)
+            if member.flag_bits & 0x1:
+                return _fail(f"Archive contains encrypted or password-protected member: {member_name}")
+
+            # 2. Symlink / special device file check (UNIX mode in upper 16 bits of external_attr)
+            unix_mode = (member.external_attr >> 16) & 0o170000
+            if stat.S_ISLNK(unix_mode) or stat.S_ISFIFO(unix_mode) or stat.S_ISCHR(unix_mode) or stat.S_ISBLK(unix_mode) or stat.S_ISSOCK(unix_mode):
+                return _fail(f"Archive contains forbidden symbolic link or special device member: {member_name}")
+
+            # 3. Path sanitization and containment
+            if "\x00" in member_name or ":" in member_name:
+                return _fail(f"Archive member filename contains invalid characters: {member_name}")
+
+            # Normalize path separators
+            norm_name = member_name.replace("\\", "/").lstrip("/")
+            target_path = (extract_dir / norm_name).resolve()
+
+            if not target_path.is_relative_to(canonical_extract_dir):
+                return _fail(f"Path traversal attempt detected in archive member: {member_name}")
+
+            # 4. Duplicate destination check
+            norm_dest_str = str(target_path)
+            if norm_dest_str in extracted_destinations and not member.is_dir():
+                return _fail(f"Duplicate destination path detected in archive: {member_name}")
+            extracted_destinations.add(norm_dest_str)
+
+            # 5. Directory entry handling
+            if member.is_dir():
+                target_path.mkdir(parents=True, exist_ok=True)
+                continue
+
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+
+            # 6. Pre-check declared uncompressed size against limits
+            if member.file_size > limits.max_entry_bytes:
+                return _fail(f"Archive member declared uncompressed size exceeds per-entry quota ({member.file_size} > {limits.max_entry_bytes} bytes): {member_name}")
+
+            if cumulative_uncompressed + member.file_size > limits.max_total_bytes or cumulative_state[0] + member.file_size > limits.max_total_bytes:
+                return _fail(f"Archive declared uncompressed size exceeds cumulative quota ({max(cumulative_uncompressed + member.file_size, cumulative_state[0] + member.file_size)} > {limits.max_total_bytes} bytes)")
+
+            # 7. Streaming Decompression with dynamic byte and ratio counting
+            entry_uncompressed = 0
+            compressed_size = max(member.compress_size, 1)
+
+            flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
+            try:
+                fd = os.open(target_path, flags, 0o600)
+            except FileExistsError:
+                return _fail(f"Destination file already exists during archive extraction: {member_name}")
+            except OSError as e:
+                return _fail(f"Failed to create extracted file {member_name}: {e}")
+
+            try:
+                with os.fdopen(fd, "wb") as out_f, zf.open(member) as src_f:
+                    while True:
+                        chunk = src_f.read(65536)  # 64 KiB chunks
+                        if not chunk:
+                            break
+                        chunk_len = len(chunk)
+                        entry_uncompressed += chunk_len
+                        cumulative_uncompressed += chunk_len
+                        cumulative_state[0] += chunk_len
+
+                        if entry_uncompressed > limits.max_entry_bytes:
+                            return _fail(f"Extracted member exceeds per-entry uncompressed quota ({entry_uncompressed} > {limits.max_entry_bytes} bytes): {member_name}")
+
+                        if cumulative_uncompressed > limits.max_total_bytes or cumulative_state[0] > limits.max_total_bytes:
+                            return _fail(f"Cumulative extracted bytes exceed archive quota ({max(cumulative_uncompressed, cumulative_state[0])} > {limits.max_total_bytes} bytes)")
+
+                        # Zip bomb compression ratio defense (evaluated once decompressed size >= 64 KiB)
+                        if entry_uncompressed >= 65536:
+                            ratio = entry_uncompressed / compressed_size
+                            if ratio > limits.max_compression_ratio:
+                                return _fail(f"Compression ratio quota exceeded ({ratio:.1f}:1 > {limits.max_compression_ratio:.1f}:1) for member: {member_name}")
+
+                        out_f.write(chunk)
+            except Exception as stream_exc:
+                return _fail(f"Decompression stream failure on member {member_name}: {stream_exc}")
+
+    # Collect extracted files
+    work_files: list[tuple[Path, str]] = []
+    for p in extract_dir.rglob("*"):
+        if p.is_file():
+            rel = str(p.relative_to(extract_dir))
+            work_files.append((p, rel))
+
+    return work_files, None
 
 
 @dataclass
@@ -70,6 +267,7 @@ class IngestionSummary:
     total_events_extracted: int
     total_events_deduplicated: int
     total_correlated_groups: int
+    status: str = "processed"
     files: list[IngestedFileReport] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     skipped_reasons: list[str] = field(default_factory=list)
@@ -133,33 +331,67 @@ class EvidenceIngestionEngine:
 
         # Extract archive if container
         work_files: list[tuple[Path, str]] = []  # (absolute_path, relative_display_name)
+        extraction_error: Optional[str] = None
+
         if zipfile.is_zipfile(file_path) or top_detection.artifact_type == "container":
             extract_dir = file_path.parent / f"extracted_{ev.id}"
-            extract_dir.mkdir(exist_ok=True)
+            if extract_dir.exists():
+                shutil.rmtree(extract_dir, ignore_errors=True)
+            ensure_secure_dir(extract_dir, mode=0o700)
             try:
-                with zipfile.ZipFile(file_path) as zf:
-                    for member in zf.infolist():
-                        target_p = extract_dir / member.filename
-                        if not target_p.resolve().is_relative_to(extract_dir.resolve()):
-                            continue
-                        zf.extract(member, extract_dir)
-                for p in extract_dir.rglob("*"):
-                    if p.is_file():
-                        rel = str(p.relative_to(extract_dir))
-                        work_files.append((p, rel))
-            except Exception as exc:
-                self.db.add(
-                    CustodyEvent(
-                        case_id=self.case.id,
-                        evidence_id=ev.id,
-                        action="extraction_warning",
-                        actor="Evidence Ingestion Engine",
-                        detail=f"Zip extraction warning on {original_filename}: {exc}",
-                    )
+                work_files, extraction_error = extract_archive_safely(
+                    file_path=file_path,
+                    extract_dir=extract_dir,
+                    limits=get_archive_limits(),
                 )
-                work_files = [(file_path, original_filename)]
+                if extraction_error:
+                    shutil.rmtree(extract_dir, ignore_errors=True)
+                    work_files = []
+            except Exception as exc:
+                shutil.rmtree(extract_dir, ignore_errors=True)
+                extraction_error = f"Archive extraction exception on {original_filename}: {exc}"
+                work_files = []
         else:
             work_files = [(file_path, original_filename)]
+
+        if extraction_error:
+            self.db.add(
+                CustodyEvent(
+                    case_id=self.case.id,
+                    evidence_id=ev.id,
+                    action="archive_extraction_rejected",
+                    actor="Evidence Ingestion Engine",
+                    detail=f"Archive extraction rejected for {original_filename}: {extraction_error}",
+                )
+            )
+            ev.status = "rejected"
+            ev.notes = f"Extraction Rejected: {extraction_error}"
+            ev.integrity_ok = True
+            ev.artifact_count = 0
+            self.db.commit()
+            self.db.refresh(ev)
+
+            summary = IngestionSummary(
+                case_id=self.case.id,
+                evidence_id=ev.id,
+                archive_name=original_filename,
+                archive_sha256=archive_digest,
+                total_files_discovered=0,
+                total_documentation_excluded=0,
+                total_artifacts_identified=0,
+                total_successfully_parsed=0,
+                total_empty_artifacts=0,
+                total_parser_errors=0,
+                total_unsupported=0,
+                total_events_extracted=0,
+                total_events_deduplicated=0,
+                total_correlated_groups=0,
+                status="rejected",
+                files=[],
+                warnings=[f"⚠️ Archive extraction rejected: {extraction_error}"],
+                skipped_reasons=[extraction_error],
+            )
+            return ev, summary
 
         raw_events: list[dict[str, Any]] = []
         file_reports: list[IngestedFileReport] = []
@@ -405,7 +637,7 @@ class EvidenceIngestionEngine:
             destination_port=str(rec.get("destination_port") or ""),
             description=str(rec.get("description") or ""),
             evidence_hash=str(rec.get("evidence_hash") or ""),
-            fingerprint=str(rec.get("fingerprint") or ""),
+            fingerprint=str(rec.get("fingerprint") or fingerprint(rec) or ""),
             correlation_id=str(rec.get("correlation_id") or ""),
             raw_data=str(rec.get("raw_data") or "")[:4000],
             parser_name=str(rec.get("parser_name") or ""),

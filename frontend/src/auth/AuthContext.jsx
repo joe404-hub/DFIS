@@ -1,85 +1,56 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import {
+  getStoredToken,
+  setStoredToken,
+  clearStoredToken,
+  registerUnauthorizedHandler,
+} from "../utils/api.js";
 
+// Standard preset demonstration personas for form prefill / development mode
 export const DEFAULT_USERS = [
   {
-    id: "u_01",
+    id: 1,
     username: "examiner01",
     name: "A. Rao",
-    email: "examiner@dfis.local",
+    email: "examiner01@dfis.local",
     role: "EXAMINER",
     status: "ACTIVE",
     badge: "Lead Forensic Examiner",
     avatar: "R",
     assignedCases: ["CASE-DEMO", "CASE-001", "CASE-002", "CASE-003"],
-    permissions: {
-      canCreateCase: true,
-      canAcquire: true,
-      canImport: true,
-      canVerifyEvidence: true,
-      canUseAi: true,
-      canExportReport: true,
-      canManageUsers: false,
-    },
   },
   {
-    id: "u_02",
+    id: 2,
     username: "admin01",
     name: "Sarah Chen",
-    email: "admin@dfis.local",
+    email: "admin01@dfis.local",
     role: "ADMIN",
     status: "ACTIVE",
     badge: "System Administrator",
     avatar: "S",
-    assignedCases: ["*"], // All cases
-    permissions: {
-      canCreateCase: true,
-      canAcquire: true,
-      canImport: true,
-      canVerifyEvidence: true,
-      canUseAi: true,
-      canExportReport: true,
-      canManageUsers: true,
-    },
+    assignedCases: ["*"],
   },
   {
-    id: "u_03",
+    id: 3,
     username: "analyst01",
     name: "Marcus Vance",
-    email: "analyst@dfis.local",
+    email: "analyst01@dfis.local",
     role: "ANALYST",
     status: "ACTIVE",
     badge: "DFIR Forensic Analyst",
     avatar: "M",
     assignedCases: ["CASE-DEMO", "CASE-001"],
-    permissions: {
-      canCreateCase: false,
-      canAcquire: false,
-      canImport: false,
-      canVerifyEvidence: true,
-      canUseAi: true,
-      canExportReport: true,
-      canManageUsers: false,
-    },
   },
   {
-    id: "u_04",
+    id: 4,
     username: "viewer01",
     name: "Legal Counsel",
-    email: "viewer@dfis.local",
+    email: "viewer01@dfis.local",
     role: "VIEWER",
     status: "ACTIVE",
     badge: "Audit & Compliance Reviewer",
     avatar: "L",
     assignedCases: ["CASE-DEMO"],
-    permissions: {
-      canCreateCase: false,
-      canAcquire: false,
-      canImport: false,
-      canVerifyEvidence: false,
-      canUseAi: true,
-      canExportReport: true,
-      canManageUsers: false,
-    },
   },
 ];
 
@@ -119,31 +90,50 @@ const INITIAL_AUDIT_LOGS = [
   },
 ];
 
+function formatUserProfile(user) {
+  if (!user) return null;
+  const roleUpper = (user.role || "VIEWER").toUpperCase();
+  const displayName = user.full_name || user.username || "Practitioner";
+  const avatarLetter = (displayName[0] || user.username?.[0] || "U").toUpperCase();
+
+  let badge = "Forensic Practitioner";
+  if (roleUpper === "ADMIN") badge = "System Administrator";
+  else if (roleUpper === "EXAMINER") badge = "Lead Forensic Examiner";
+  else if (roleUpper === "ANALYST") badge = "DFIR Forensic Analyst";
+  else if (roleUpper === "VIEWER") badge = "Audit & Compliance Reviewer";
+
+  return {
+    ...user,
+    id: user.id,
+    username: user.username,
+    email: user.email || `${user.username}@dfis.local`,
+    name: displayName,
+    full_name: displayName,
+    role: roleUpper,
+    raw_role: user.role?.toLowerCase(),
+    status: user.is_active ? "ACTIVE" : "DISABLED",
+    badge,
+    avatar: avatarLetter,
+    assignedCases: user.assigned_cases || (roleUpper === "ADMIN" ? ["*"] : ["CASE-DEMO", "CASE-001", "CASE-002", "CASE-003"]),
+    permissions: {
+      canCreateCase: roleUpper === "ADMIN" || roleUpper === "EXAMINER",
+      canAcquire: roleUpper === "ADMIN" || roleUpper === "EXAMINER",
+      canImport: roleUpper === "ADMIN" || roleUpper === "EXAMINER",
+      canVerifyEvidence: roleUpper !== "VIEWER",
+      canUseAi: true,
+      canExportReport: true,
+      canManageUsers: roleUpper === "ADMIN",
+    },
+  };
+}
+
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [users, setUsers] = useState(() => {
-    try {
-      const saved = localStorage.getItem("dfis_users_db");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {}
-    return DEFAULT_USERS;
-  });
-
-  const [currentUser, setCurrentUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem("dfis_auth_user");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const match = DEFAULT_USERS.find((u) => u.id === parsed.id);
-        if (match) return match;
-      }
-    } catch {}
-    return DEFAULT_USERS[0]; // default to examiner01
-  });
+  const [token, setToken] = useState(() => getStoredToken());
+  const [currentUser, setCurrentUser] = useState(null);
+  const [expiresAt, setExpiresAt] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   const [auditLogs, setAuditLogs] = useState(() => {
     try {
@@ -157,17 +147,35 @@ export function AuthProvider({ children }) {
   const [auditModalOpen, setAuditModalOpen] = useState(false);
   const [userMgmtModalOpen, setUserMgmtModalOpen] = useState(false);
 
-  useEffect(() => {
+  const [authConfig, setAuthConfig] = useState({
+    demo_mode: false,
+    registration_enabled: false,
+  });
+
+  const fetchAuthConfig = useCallback(async () => {
     try {
-      localStorage.setItem("dfis_users_db", JSON.stringify(users));
-    } catch {}
-  }, [users]);
+      const res = await fetch("/api/auth/config");
+      if (res.ok) {
+        const data = await res.json();
+        if (data && typeof data === "object" && !Array.isArray(data)) {
+          setAuthConfig({
+            demo_mode: data.demo_mode === true,
+            registration_enabled: data.registration_enabled === true,
+          });
+          return;
+        }
+      }
+      // If response is not ok or payload is invalid, strictly fail closed
+      setAuthConfig({ demo_mode: false, registration_enabled: false });
+    } catch {
+      // Fail closed on any network error, timeout, or malformed JSON
+      setAuthConfig({ demo_mode: false, registration_enabled: false });
+    }
+  }, []);
 
   useEffect(() => {
-    try {
-      localStorage.setItem("dfis_auth_user", JSON.stringify(currentUser));
-    } catch {}
-  }, [currentUser]);
+    fetchAuthConfig();
+  }, [fetchAuthConfig]);
 
   useEffect(() => {
     try {
@@ -175,12 +183,14 @@ export function AuthProvider({ children }) {
     } catch {}
   }, [auditLogs]);
 
-  const addAuditLog = (action, resourceType, resourceId, details) => {
+  const addAuditLog = useCallback((action, resourceType, resourceId, details) => {
+    const actorName = currentUser ? `${currentUser.username} (${currentUser.name})` : "System / Anonymous";
+    const actorRole = currentUser ? currentUser.role : "ANONYMOUS";
     const newLog = {
       id: `log_${Date.now().toString(16)}`,
       timestamp: new Date().toISOString().replace("T", " ").slice(0, 19),
-      actor: `${currentUser.username} (${currentUser.name})`,
-      role: currentUser.role,
+      actor: actorName,
+      role: actorRole,
       action,
       resourceType,
       resourceId: String(resourceId || "—"),
@@ -188,108 +198,159 @@ export function AuthProvider({ children }) {
       details: details || "Action verified by forensic audit engine",
     };
     setAuditLogs((prev) => [newLog, ...prev]);
-  };
+  }, [currentUser]);
 
-  const switchUser = (userId) => {
-    const match = users.find((u) => u.id === userId);
-    if (match) {
-      setCurrentUser(match);
-      addAuditLog("USER_SWITCHED", "SESSION", match.username, `Active persona switched to ${match.name} (${match.role})`);
+  // Session Restoration & Validation on Mount
+  const restoreSession = useCallback(async () => {
+    const stored = getStoredToken();
+    if (!stored) {
+      setToken(null);
+      setCurrentUser(null);
+      setIsLoading(false);
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/auth/me", {
+        headers: { Authorization: `Bearer ${stored}` },
+      });
+      if (res.ok) {
+        const userProfile = await res.json();
+        // Guard against race conditions: Only apply if session in storage hasn't been replaced
+        if (getStoredToken() === stored) {
+          setCurrentUser(formatUserProfile(userProfile));
+          setToken(stored);
+        }
+      } else {
+        // Token invalid or expired
+        // Guard against race conditions: Only clear if session in storage is still the invalid one
+        if (getStoredToken() === stored) {
+          clearStoredToken();
+          setToken(null);
+          setCurrentUser(null);
+        }
+      }
+    } catch (err) {
+      console.warn("Session validation error:", err);
+      // Keep state clear on network error with invalid token only if token unchanged
+      if (getStoredToken() === stored) {
+        clearStoredToken();
+        setToken(null);
+        setCurrentUser(null);
+      }
+    } finally {
+      if (getStoredToken() === stored || !getStoredToken()) {
+        setIsLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    restoreSession();
+  }, [restoreSession]);
+
+  // Register 401 Unauthorized Interceptor handler
+  useEffect(() => {
+    registerUnauthorizedHandler(() => {
+      setToken(null);
+      setCurrentUser(null);
+      setExpiresAt(null);
+      setLoginModalOpen(true);
+    });
+  }, []);
+
+  // Login via POST /api/auth/login
+  const login = async (username, password) => {
+    try {
+      const cleanUsername = (username || "").trim();
+      const cleanPassword = (password || "").trim();
+
+      if (!cleanUsername || !cleanPassword) {
+        return { success: false, error: "Please provide both username and password." };
+      }
+
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: cleanUsername,
+          password: cleanPassword,
+        }),
+      });
+
+      if (!response.ok) {
+        let errorDetail = "Invalid username or password.";
+        try {
+          const errData = await response.json();
+          if (errData?.detail) errorDetail = errData.detail;
+        } catch {}
+        return { success: false, error: errorDetail };
+      }
+
+      const data = await response.json();
+      setStoredToken(data.access_token);
+      setToken(data.access_token);
+      setExpiresAt(data.expires_at);
+
+      const formatted = formatUserProfile(data.user);
+      setCurrentUser(formatted);
+      setIsLoading(false);
+      setLoginModalOpen(false);
+
+      addAuditLog(
+        "LOGIN_SUCCESS",
+        "AUTHENTICATION",
+        formatted.username,
+        `Authenticated via secure workstation session (${formatted.role})`
+      );
+
+      return { success: true, user: formatted };
+    } catch (err) {
+      console.error("Login request failed:", err);
+      return { success: false, error: "Authentication server unreachable. Please try again." };
     }
   };
 
-  const login = (email, password, role) => {
-    let match = users.find((u) => u.email.toLowerCase() === email.toLowerCase());
-    if (!match && role) {
-      match = users.find((u) => u.role === role);
+  // Logout via POST /api/auth/logout
+  const logout = async () => {
+    const activeToken = token || getStoredToken();
+    const uname = currentUser?.username || "user";
+
+    // Call backend revocation (best-effort)
+    if (activeToken) {
+      try {
+        await fetch("/api/auth/logout", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${activeToken}` },
+        });
+      } catch (err) {
+        console.warn("Backend logout notification failed:", err);
+      }
     }
-    if (!match) match = users[0];
 
-    setCurrentUser(match);
-    addAuditLog("LOGIN_SUCCESS", "AUTHENTICATION", match.username, `Authenticated via secure local workstation session (${match.role})`);
-    setLoginModalOpen(false);
+    // Always clear local session state regardless of backend response
+    clearStoredToken();
+    setToken(null);
+    setCurrentUser(null);
+    setExpiresAt(null);
+
+    addAuditLog("LOGOUT", "AUTHENTICATION", uname, `User logged out of workstation session`);
   };
 
-  const registerUser = (userData) => {
-    const newUser = {
-      id: `u_${Date.now().toString(16)}`,
-      username: userData.username || userData.email.split("@")[0],
-      name: userData.name || "Forensic User",
-      email: userData.email,
-      role: userData.role || "VIEWER",
-      status: "ACTIVE",
-      badge: userData.role === "ADMIN" ? "System Administrator" : userData.role === "EXAMINER" ? "Forensic Examiner" : userData.role === "ANALYST" ? "DFIR Analyst" : "Compliance Reviewer",
-      avatar: (userData.name || "U")[0].toUpperCase(),
-      assignedCases: ["CASE-DEMO"],
-      permissions: {
-        canCreateCase: userData.role === "ADMIN" || userData.role === "EXAMINER",
-        canAcquire: userData.role === "ADMIN" || userData.role === "EXAMINER",
-        canImport: userData.role === "ADMIN" || userData.role === "EXAMINER",
-        canVerifyEvidence: userData.role !== "VIEWER",
-        canUseAi: true,
-        canExportReport: true,
-        canManageUsers: userData.role === "ADMIN",
-      },
-    };
-
-    setUsers((prev) => [...prev, newUser]);
-    setCurrentUser(newUser);
-    addAuditLog("USER_REGISTERED", "AUTHENTICATION", newUser.username, `Registered new ${newUser.role} account`);
-    return newUser;
-  };
-
-  const updateUserRole = (userId, newRole) => {
-    setUsers((prev) =>
-      prev.map((u) => {
-        if (u.id !== userId) return u;
-        const updated = {
-          ...u,
-          role: newRole,
-          badge: newRole === "ADMIN" ? "System Administrator" : newRole === "EXAMINER" ? "Forensic Examiner" : newRole === "ANALYST" ? "DFIR Analyst" : "Compliance Reviewer",
-          permissions: {
-            canCreateCase: newRole === "ADMIN" || newRole === "EXAMINER",
-            canAcquire: newRole === "ADMIN" || newRole === "EXAMINER",
-            canImport: newRole === "ADMIN" || newRole === "EXAMINER",
-            canVerifyEvidence: newRole !== "VIEWER",
-            canUseAi: true,
-            canExportReport: true,
-            canManageUsers: newRole === "ADMIN",
-          },
-        };
-        if (currentUser.id === userId) setCurrentUser(updated);
-        addAuditLog("USER_ROLE_CHANGED", "RBAC", u.username, `Role changed from ${u.role} to ${newRole}`);
-        return updated;
-      })
-    );
-  };
-
-  const updateUserStatus = (userId, newStatus) => {
-    setUsers((prev) =>
-      prev.map((u) => {
-        if (u.id !== userId) return u;
-        const updated = { ...u, status: newStatus };
-        if (currentUser.id === userId) setCurrentUser(updated);
-        addAuditLog("USER_STATUS_TOGGLED", "SECURITY", u.username, `Status updated to ${newStatus}`);
-        return updated;
-      })
-    );
-  };
-
-  const updateUserCases = (userId, assignedCases) => {
-    setUsers((prev) =>
-      prev.map((u) => {
-        if (u.id !== userId) return u;
-        const updated = { ...u, assignedCases };
-        if (currentUser.id === userId) setCurrentUser(updated);
-        addAuditLog("CASE_ACCESS_MODIFIED", "CASE_ACCESS", u.username, `Assigned cases: ${assignedCases.join(", ")}`);
-        return updated;
-      })
-    );
-  };
-
-  const logout = () => {
-    addAuditLog("LOGOUT", "AUTHENTICATION", currentUser.username, `User logged out of session`);
-    setLoginModalOpen(true);
+  const refreshUser = async () => {
+    const stored = getStoredToken();
+    if (!stored) return;
+    try {
+      const res = await fetch("/api/auth/me", {
+        headers: { Authorization: `Bearer ${stored}` },
+      });
+      if (res.ok) {
+        const userProfile = await res.json();
+        if (getStoredToken() === stored) {
+          setCurrentUser(formatUserProfile(userProfile));
+        }
+      }
+    } catch {}
   };
 
   const can = (actionKey) => {
@@ -307,15 +368,13 @@ export function AuthProvider({ children }) {
   return (
     <AuthContext.Provider
       value={{
-        users,
+        token,
         currentUser,
-        switchUser,
+        isAuthenticated: Boolean(token && currentUser),
+        isLoading,
         login,
         logout,
-        registerUser,
-        updateUserRole,
-        updateUserStatus,
-        updateUserCases,
+        refreshUser,
         can,
         hasCaseAccess,
         auditLogs,
@@ -326,7 +385,11 @@ export function AuthProvider({ children }) {
         setAuditModalOpen,
         userMgmtModalOpen,
         setUserMgmtModalOpen,
-        presetUsers: users,
+        authConfig,
+        refreshAuthConfig: fetchAuthConfig,
+        isDemoMode: authConfig.demo_mode,
+        presetUsers: authConfig.demo_mode ? DEFAULT_USERS : [],
+        users: currentUser ? [currentUser] : (authConfig.demo_mode ? DEFAULT_USERS : []),
       }}
     >
       {children}

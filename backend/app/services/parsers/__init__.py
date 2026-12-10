@@ -2,12 +2,13 @@
 
 Dispatches detected forensic artifact files to specialized parsers
 and normalizes outputs into the Common Forensic Event Schema.
+Supports both batch list extraction and memory-efficient streaming iteration.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from app.services.detector import DetectionResult, detect_file_type
 
@@ -71,6 +72,30 @@ def is_evaluation_or_docs(path: Path) -> str | None:
 
 def classify_skipped(path: Path) -> str | None:
     return is_evaluation_or_docs(path)
+
+
+def iter_parse_file(path: Path, source_hint: str = "", detection: DetectionResult | None = None) -> Iterator[dict]:
+    """Incrementally yield parsed events from a forensic artifact file."""
+    reason = is_evaluation_or_docs(path)
+    if reason:
+        return
+
+    if detection is None:
+        detection = detect_file_type(path)
+
+    name = path.name.lower()
+    suffix = path.suffix.lower()
+
+    if detection.artifact_type == "pcap":
+        yield from pcap_parser.iter_parse(path)
+        return
+    if detection.artifact_type == "memory":
+        yield from memory_parser.iter_parse(path)
+        return
+
+    # Fallback to standard parse for other parsers
+    for ev in parse_file(path, source_hint=source_hint, detection=detection):
+        yield ev
 
 
 def parse_file(path: Path, source_hint: str = "", detection: DetectionResult | None = None) -> list[dict]:

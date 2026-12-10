@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import SecurityIcon from "@mui/icons-material/Security";
 import SmartToyIcon from "@mui/icons-material/SmartToy";
+import { api } from "../utils/api.js";
 
 export function NewCaseModal({ open, onClose, form, setForm, onCreate }) {
   return (

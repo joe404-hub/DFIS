@@ -196,7 +196,15 @@ def test_generate_chat_response_with_mocked_ollama(test_case_state, test_events)
 
 
 def test_api_chat_endpoint_returns_local_llm_metadata(db_session):
+    from app.services.rbac import get_current_identity, AuthenticatedIdentity, Role
+
+    mock_id = AuthenticatedIdentity(
+        username="Lead Examiner",
+        role=Role.EXAMINER.value,
+        is_authenticated=True,
+    )
     app.dependency_overrides[get_db] = lambda: db_session
+    app.dependency_overrides[get_current_identity] = lambda: mock_id
     try:
         client = TestClient(app)
         # Create test case
@@ -220,15 +228,27 @@ def test_api_chat_endpoint_returns_local_llm_metadata(db_session):
         assert "Hypertext Transfer Protocol Secure" in data["answer"]
     finally:
         app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_identity, None)
 
 
 def test_api_llm_status_endpoint():
-    client = TestClient(app)
-    resp = client.get("/api/llm/status")
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["model"] == "llama3.2:3b"
-    assert "100% Local" in data["privacy"]
+    from app.services.rbac import get_current_identity, AuthenticatedIdentity, Role
+
+    mock_id = AuthenticatedIdentity(
+        username="Lead Examiner",
+        role=Role.EXAMINER.value,
+        is_authenticated=True,
+    )
+    app.dependency_overrides[get_current_identity] = lambda: mock_id
+    try:
+        client = TestClient(app)
+        resp = client.get("/api/llm/status")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["model"] == "llama3.2:3b"
+        assert "100% Local" in data["privacy"]
+    finally:
+        app.dependency_overrides.pop(get_current_identity, None)
 
 
 def test_canonical_forensic_state_engine_consistency(test_case_state, test_events):
@@ -303,7 +323,15 @@ def test_canonical_state_deduplication_usb(test_case_state):
 
 def test_api_chat_endpoint_returns_canonical_forensic_state(db_session):
     """Verify API chat endpoint returns structured canonical forensic_state and generated_analysis."""
+    from app.services.rbac import get_current_identity, AuthenticatedIdentity, Role
+
+    mock_id = AuthenticatedIdentity(
+        username="Lead Examiner",
+        role=Role.EXAMINER.value,
+        is_authenticated=True,
+    )
     app.dependency_overrides[get_db] = lambda: db_session
+    app.dependency_overrides[get_current_identity] = lambda: mock_id
     try:
         client = TestClient(app)
         case = Case(case_number="CASE-STATE-TEST", title="Test Canonical State", investigator="Lead Examiner")
@@ -323,6 +351,7 @@ def test_api_chat_endpoint_returns_canonical_forensic_state(db_session):
         assert len(data["forensic_state"]["evidence_gaps"]) >= 3
     finally:
         app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_identity, None)
 
 
 def test_generate_chat_response_general_educational(test_case_state, test_events):

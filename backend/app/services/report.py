@@ -3,7 +3,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from reportlab.lib import colors
-from app.db import REPORT_DIR
+from app.db import REPORT_DIR, secure_file_permissions
 
 
 def generate_report(case, evidence, artifacts, findings, analysis: dict) -> Path:
@@ -195,6 +195,7 @@ def generate_report(case, evidence, artifacts, findings, analysis: dict) -> Path
         )
     )
     doc.build(story)
+    secure_file_permissions(path, mode=0o600)
     return path
 
 

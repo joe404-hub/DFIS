@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Divider,
   IconButton,
   LinearProgress,
@@ -57,8 +58,7 @@ import UserManagementModal from "./auth/UserManagementModal.jsx";
 import { useAuth } from "./auth/AuthContext.jsx";
 import { NewCaseModal, IngestModal, AcquireModal, LlmConfigModal } from "./components/Modals.jsx";
 import { escapeHtml, riskClass, sourceColor, formatClassification, parseForensicAnswer } from "./utils/forensicParser.js";
-
-const api = (path, opts) => fetch(path, opts).then((r) => (r.ok ? r : Promise.reject(r)));
+import { api } from "./utils/api.js";
 
 async function queryLocalOllamaFromBrowser(baseUrl, model, messages, temperature = 0.1) {
   const cleanUrl = (baseUrl || "http://localhost:11434").replace(/\/+$/, "");
@@ -102,6 +102,8 @@ async function queryLocalOllamaFromBrowser(baseUrl, model, messages, temperature
 export default function App() {
   const {
     currentUser,
+    isAuthenticated,
+    isLoading,
     can,
     hasCaseAccess,
     addAuditLog,
@@ -289,9 +291,16 @@ export default function App() {
   };
 
   useEffect(() => {
-    loadCases();
-    loadLlmStatus();
-  }, []);
+    if (isAuthenticated) {
+      loadCases();
+      loadLlmStatus();
+    } else {
+      setCases([]);
+      setActive(null);
+      setDetail(null);
+      setLlmStatus(null);
+    }
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (active) loadCase(active);
@@ -630,6 +639,28 @@ export default function App() {
   const isCaseAuthorized = detail ? hasCaseAccess(detail.case_number) : true;
   const isAdmin = currentUser?.role === "ADMIN";
 
+  // INITIAL AUTH LOADING SCREEN
+  if (isLoading) {
+    return (
+      <Box
+        sx={{
+          minHeight: "100vh",
+          bgcolor: "#020807",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexDirection: "column",
+          gap: 2,
+        }}
+      >
+        <CircularProgress size={36} sx={{ color: "#3dffae" }} />
+        <Typography sx={{ color: "#8fa89d", fontSize: 13, fontFamily: "JetBrains Mono" }}>
+          Verifying Forensic Practitioner Session...
+        </Typography>
+      </Box>
+    );
+  }
+
   // VIEW ROUTING
   if (currentView === "landing") {
     return <Home onNavigate={setCurrentView} />;
@@ -641,6 +672,11 @@ export default function App() {
 
   if (currentView === "signup") {
     return <SignUpView onNavigate={setCurrentView} />;
+  }
+
+  // Protected Workspace View: requires authenticated session
+  if (!isAuthenticated) {
+    return <SignInView onNavigate={setCurrentView} />;
   }
 
   return (

@@ -11,11 +11,7 @@ from app.services.acquisition import AutomatedEvidenceCollector, AcquisitionPoli
 from app.services.parsers import prefetch_parser, amcache_parser
 
 
-@pytest.fixture(autouse=True)
-def init_db():
-    Base.metadata.create_all(bind=engine)
-    migrate()
-    yield
+# Removed redundant init_db fixture; conftest.py handles session schema setup & isolation.
 
 
 def test_prefetch_parser(tmp_path):

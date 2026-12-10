@@ -16,13 +16,12 @@ import PersonIcon from "@mui/icons-material/Person";
 import SecurityIcon from "@mui/icons-material/Security";
 import LockIcon from "@mui/icons-material/Lock";
 import LogoutIcon from "@mui/icons-material/Logout";
-import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import HomeIcon from "@mui/icons-material/Home";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import { useAuth } from "./AuthContext.jsx";
 
 export default function UserProfileMenu({ onNavigateHome }) {
-  const { currentUser, switchUser, presetUsers, setLoginModalOpen, setAuditModalOpen, setUserMgmtModalOpen, logout } = useAuth();
+  const { currentUser, setLoginModalOpen, setAuditModalOpen, setUserMgmtModalOpen, logout } = useAuth();
   const [anchorEl, setAnchorEl] = useState(null);
   const open = Boolean(anchorEl);
 
@@ -34,10 +33,7 @@ export default function UserProfileMenu({ onNavigateHome }) {
     setAnchorEl(null);
   };
 
-  const handleSwitch = (userId) => {
-    switchUser(userId);
-    handleClose();
-  };
+  if (!currentUser) return null;
 
   const isAdmin = currentUser?.role === "ADMIN";
 
@@ -120,14 +116,14 @@ export default function UserProfileMenu({ onNavigateHome }) {
         <Box sx={{ p: 1.5, bgcolor: "#050f0b", borderRadius: "8px", mb: 1, border: "1px solid rgba(61, 255, 174, 0.1)" }}>
           <Stack direction="row" spacing={1} alignItems="center">
             <Avatar sx={{ width: 28, height: 28, fontSize: 12, fontWeight: 800, bgcolor: "#3dffae", color: "#020806" }}>
-              {currentUser.avatar}
+              {currentUser.avatar || "U"}
             </Avatar>
             <Box sx={{ minWidth: 0 }}>
               <Typography variant="subtitle2" sx={{ fontWeight: 800, color: "#eefaf4", fontSize: 12 }}>
                 {currentUser.name}
               </Typography>
               <Typography variant="caption" sx={{ color: "#8fa89d", fontSize: 10, display: "block" }}>
-                {currentUser.email}
+                {currentUser.username} • {currentUser.email}
               </Typography>
             </Box>
           </Stack>
@@ -146,39 +142,19 @@ export default function UserProfileMenu({ onNavigateHome }) {
           </Stack>
         </Box>
 
-        {/* Persona Quick-Switch Section */}
-        <Typography variant="caption" sx={{ px: 1, color: "#52685e", fontWeight: 800, textTransform: "uppercase", fontSize: 9, display: "block", mb: 0.5 }}>
-          SWITCH PERSONA (RBAC SIMULATION)
-        </Typography>
-
-        {presetUsers.map((user) => {
-          const isCurrent = user.id === currentUser.id;
-          return (
-            <MenuItem
-              key={user.id}
-              onClick={() => handleSwitch(user.id)}
-              sx={{
-                py: 0.6,
-                px: 1,
-                borderRadius: "6px",
-                bgcolor: isCurrent ? "rgba(61, 255, 174, 0.08)" : "transparent",
-                "&:hover": { bgcolor: "#0d1e16" },
-              }}
-            >
-              <ListItemIcon sx={{ minWidth: 24, color: isCurrent ? "#3dffae" : "#52685e" }}>
-                {isCurrent ? <CheckCircleIcon sx={{ fontSize: 14 }} /> : <PersonIcon sx={{ fontSize: 14 }} />}
-              </ListItemIcon>
-              <ListItemText
-                primary={user.name}
-                secondary={user.role}
-                primaryTypographyProps={{ fontSize: 11, fontWeight: isCurrent ? 800 : 500, color: isCurrent ? "#3dffae" : "#eefaf4" }}
-                secondaryTypographyProps={{ fontSize: 9.5, color: "#8fa89d", fontFamily: "JetBrains Mono" }}
-              />
-            </MenuItem>
-          );
-        })}
-
-        <Divider sx={{ my: 0.8, borderColor: "rgba(61, 255, 174, 0.1)" }} />
+        {/* Security Audit Trail */}
+        <MenuItem
+          onClick={() => {
+            setAuditModalOpen(true);
+            handleClose();
+          }}
+          sx={{ py: 0.6, px: 1, borderRadius: "6px", "&:hover": { bgcolor: "#0d1e16" } }}
+        >
+          <ListItemIcon sx={{ minWidth: 24, color: "#3dffae" }}>
+            <SecurityIcon sx={{ fontSize: 15 }} />
+          </ListItemIcon>
+          <ListItemText primary="Security Audit Trail" primaryTypographyProps={{ fontSize: 11.5, fontWeight: 600, color: "#eefaf4" }} />
+        </MenuItem>
 
         {/* Admin Management Option */}
         {isAdmin && (
@@ -196,18 +172,17 @@ export default function UserProfileMenu({ onNavigateHome }) {
           </MenuItem>
         )}
 
-        {/* Security Audit Trail */}
         <MenuItem
           onClick={() => {
-            setAuditModalOpen(true);
+            setLoginModalOpen(true);
             handleClose();
           }}
           sx={{ py: 0.6, px: 1, borderRadius: "6px", "&:hover": { bgcolor: "#0d1e16" } }}
         >
-          <ListItemIcon sx={{ minWidth: 24, color: "#3dffae" }}>
-            <SecurityIcon sx={{ fontSize: 15 }} />
+          <ListItemIcon sx={{ minWidth: 24, color: "#8fa89d" }}>
+            <LockIcon sx={{ fontSize: 15 }} />
           </ListItemIcon>
-          <ListItemText primary="Security Audit Trail" primaryTypographyProps={{ fontSize: 11.5, fontWeight: 600, color: "#eefaf4" }} />
+          <ListItemText primary="Switch Account / Re-authenticate" primaryTypographyProps={{ fontSize: 11.5, color: "#8fa89d" }} />
         </MenuItem>
 
         <MenuItem
@@ -223,18 +198,7 @@ export default function UserProfileMenu({ onNavigateHome }) {
           <ListItemText primary="DFIS Landing Page" primaryTypographyProps={{ fontSize: 11.5, color: "#8fa89d" }} />
         </MenuItem>
 
-        <MenuItem
-          onClick={() => {
-            setLoginModalOpen(true);
-            handleClose();
-          }}
-          sx={{ py: 0.6, px: 1, borderRadius: "6px", "&:hover": { bgcolor: "#0d1e16" } }}
-        >
-          <ListItemIcon sx={{ minWidth: 24, color: "#8fa89d" }}>
-            <LockIcon sx={{ fontSize: 15 }} />
-          </ListItemIcon>
-          <ListItemText primary="Authenticate Credentials" primaryTypographyProps={{ fontSize: 11.5, color: "#8fa89d" }} />
-        </MenuItem>
+        <Divider sx={{ my: 0.8, borderColor: "rgba(61, 255, 174, 0.1)" }} />
 
         <MenuItem
           onClick={() => {
