@@ -1,0 +1,29 @@
+title: Suspicious PowerShell Download and Execution
+id: SIGMA-PROC-PS-DOWNLOAD-001
+status: stable
+description: Detects suspicious PowerShell commands utilizing DownloadString, WebClient, or Invoke-Expression (IEX).
+author: DFIS Detection Engineering
+level: high
+tags:
+  - attack.execution
+  - attack.t1059.001
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_ps:
+    process|endswith:
+      - 'powershell.exe'
+      - 'pwsh.exe'
+  selection_cmd:
+    CommandLine|contains:
+      - 'DownloadString'
+      - 'WebClient'
+      - 'Invoke-WebRequest'
+      - 'Net.WebClient'
+      - 'IEX'
+      - '-enc'
+      - 'EncodedCommand'
+  condition: selection_ps and selection_cmd
+falsepositives:
+  - Legitimate administrative provisioning scripts

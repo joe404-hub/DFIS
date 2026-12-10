@@ -1,0 +1,26 @@
+title: Outbound Network Flow to Non-Standard or Suspicious Port
+id: SIGMA-NET-PORT-008
+status: stable
+description: Identifies outbound network connections directed toward non-standard remote ports.
+author: DFIS Detection Engineering
+level: medium
+tags:
+  - attack.command_and_control
+  - attack.t1571
+logsource:
+  category: network_flow
+detection:
+  selection_net:
+    event_type:
+      - 'network_flow'
+      - 'url_visit'
+  selection_port:
+    destination_port:
+      - '4444'
+      - '1337'
+      - '8888'
+      - '9001'
+      - '31337'
+  condition: selection_net and selection_port
+falsepositives:
+  - Internal development testing

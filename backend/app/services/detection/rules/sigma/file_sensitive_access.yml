@@ -1,0 +1,24 @@
+title: Sensitive and Confidential File Access
+id: SIGMA-FILE-SENSITIVE-005
+status: stable
+description: Detects file access, file opening, or staging involving confidential repositories or API key configurations.
+author: DFIS Detection Engineering
+level: high
+tags:
+  - attack.collection
+  - attack.t1005
+logsource:
+  category: file_access
+  product: windows
+detection:
+  selection_target:
+    target|contains:
+      - 'api_keys'
+      - 'sensitive_projectx'
+      - 'customer_list'
+      - 'confidential'
+      - 'passwords.txt'
+      - 'credentials'
+  condition: selection_target
+falsepositives:
+  - Authorized developer workflow

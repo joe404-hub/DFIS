@@ -1,0 +1,26 @@
+title: USB Removable Mass Storage Device Connected
+id: SIGMA-USB-CONNECT-006
+status: stable
+description: Detects connection or insertion of USB mass storage devices recorded in registry or event logs.
+author: DFIS Detection Engineering
+level: medium
+tags:
+  - attack.exfiltration
+  - attack.t1052.001
+logsource:
+  category: hardware
+  product: windows
+detection:
+  selection_usb:
+    event_type:
+      - 'usb_connect'
+      - 'registry_write'
+      - 'device_insert'
+    description|contains:
+      - 'USBSTOR'
+      - 'USB'
+      - 'Removable'
+      - 'Disk'
+  condition: selection_usb
+falsepositives:
+  - Authorized backup device connection

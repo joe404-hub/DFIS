@@ -1,0 +1,432 @@
+{
+  "timestamp": "2026-12-09T18:32:39.010531Z",
+  "system": {
+    "python_version": "3.11.2",
+    "node_version": "v22.22.3",
+    "os": "Linux 6.1.158+ (x86_64)",
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.60GHz (2 vCPUs)",
+    "ram_total": "3.8 GiB",
+    "database": "SQLite 3 (WAL/Memory pooled)",
+    "yara_native": false,
+    "ollama_native": false
+  },
+  "parser_benchmarks": [
+    {
+      "workload": "EVTX (Windows XML)",
+      "size_category": "Small",
+      "input_bytes": 14561,
+      "record_count": 50,
+      "wall_clock_ms": 11.65,
+      "throughput_records_sec": 4292.47,
+      "throughput_mb_sec": 1.19,
+      "heap_peak_kb": 225.67,
+      "rss_peak_mb": 125.39,
+      "parsed_count": 50,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: evtx (windows_event_xml)"
+    },
+    {
+      "workload": "EVTX (Windows XML)",
+      "size_category": "Medium",
+      "input_bytes": 145345,
+      "record_count": 500,
+      "wall_clock_ms": 106.79,
+      "throughput_records_sec": 4682.1,
+      "throughput_mb_sec": 1.3,
+      "heap_peak_kb": 1950.44,
+      "rss_peak_mb": 129.51,
+      "parsed_count": 500,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: evtx (windows_event_xml)"
+    },
+    {
+      "workload": "EVTX (Windows XML)",
+      "size_category": "Large",
+      "input_bytes": 581679,
+      "record_count": 2000,
+      "wall_clock_ms": 493.28,
+      "throughput_records_sec": 4054.51,
+      "throughput_mb_sec": 1.12,
+      "heap_peak_kb": 7772.03,
+      "rss_peak_mb": 143.43,
+      "parsed_count": 2000,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: evtx (windows_event_xml)"
+    },
+    {
+      "workload": "Browser History (SQLite)",
+      "size_category": "Small",
+      "input_bytes": 24576,
+      "record_count": 110,
+      "wall_clock_ms": 10.56,
+      "throughput_records_sec": 10418.12,
+      "throughput_mb_sec": 2.22,
+      "heap_peak_kb": 182.7,
+      "rss_peak_mb": 143.43,
+      "parsed_count": 110,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: browser_sqlite (chrome_history)"
+    },
+    {
+      "workload": "Browser History (SQLite)",
+      "size_category": "Medium",
+      "input_bytes": 131072,
+      "record_count": 1100,
+      "wall_clock_ms": 87.18,
+      "throughput_records_sec": 12617.95,
+      "throughput_mb_sec": 1.43,
+      "heap_peak_kb": 1705.05,
+      "rss_peak_mb": 143.43,
+      "parsed_count": 1100,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: browser_sqlite (chrome_history)"
+    },
+    {
+      "workload": "Browser History (SQLite)",
+      "size_category": "Large",
+      "input_bytes": 569344,
+      "record_count": 5500,
+      "wall_clock_ms": 416.59,
+      "throughput_records_sec": 13202.39,
+      "throughput_mb_sec": 1.3,
+      "heap_peak_kb": 8521.36,
+      "rss_peak_mb": 143.43,
+      "parsed_count": 5500,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: browser_sqlite (chrome_history)"
+    },
+    {
+      "workload": "Filesystem Metadata (CSV)",
+      "size_category": "Small",
+      "input_bytes": 11722,
+      "record_count": 100,
+      "wall_clock_ms": 34.98,
+      "throughput_records_sec": 2858.58,
+      "throughput_mb_sec": 0.32,
+      "heap_peak_kb": 216.79,
+      "rss_peak_mb": 143.43,
+      "parsed_count": 100,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: csv_tabular (filesystem_csv)"
+    },
+    {
+      "workload": "Filesystem Metadata (CSV)",
+      "size_category": "Medium",
+      "input_bytes": 239822,
+      "record_count": 2000,
+      "wall_clock_ms": 571.31,
+      "throughput_records_sec": 3500.73,
+      "throughput_mb_sec": 0.4,
+      "heap_peak_kb": 3827.77,
+      "rss_peak_mb": 143.43,
+      "parsed_count": 2000,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: csv_tabular (filesystem_csv)"
+    },
+    {
+      "workload": "Filesystem Metadata (CSV)",
+      "size_category": "Large",
+      "input_bytes": 1207822,
+      "record_count": 10000,
+      "wall_clock_ms": 3026.25,
+      "throughput_records_sec": 3304.42,
+      "throughput_mb_sec": 0.38,
+      "heap_peak_kb": 19081.43,
+      "rss_peak_mb": 160.91,
+      "parsed_count": 10000,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: csv_tabular (filesystem_csv)"
+    },
+    {
+      "workload": "Network Capture (PCAP)",
+      "size_category": "Small",
+      "input_bytes": 6162,
+      "record_count": 100,
+      "wall_clock_ms": 97.05,
+      "throughput_records_sec": 1030.36,
+      "throughput_mb_sec": 0.06,
+      "heap_peak_kb": 340.32,
+      "rss_peak_mb": 160.91,
+      "parsed_count": 100,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: pcap (pcap_le)"
+    },
+    {
+      "workload": "Network Capture (PCAP)",
+      "size_category": "Medium",
+      "input_bytes": 123402,
+      "record_count": 2000,
+      "wall_clock_ms": 1973.42,
+      "throughput_records_sec": 1013.47,
+      "throughput_mb_sec": 0.06,
+      "heap_peak_kb": 3986.93,
+      "rss_peak_mb": 160.91,
+      "parsed_count": 2000,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: pcap (pcap_le)"
+    },
+    {
+      "workload": "Network Capture (PCAP)",
+      "size_category": "Large",
+      "input_bytes": 617802,
+      "record_count": 5000,
+      "wall_clock_ms": 4951.76,
+      "throughput_records_sec": 1009.74,
+      "throughput_mb_sec": 0.12,
+      "heap_peak_kb": 9569.19,
+      "rss_peak_mb": 180.25,
+      "parsed_count": 5000,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: pcap (pcap_le)"
+    },
+    {
+      "workload": "Memory Snapshot (Text)",
+      "size_category": "Small",
+      "input_bytes": 2957,
+      "record_count": 75,
+      "wall_clock_ms": 8.65,
+      "throughput_records_sec": 8672.05,
+      "throughput_mb_sec": 0.33,
+      "heap_peak_kb": 132.42,
+      "rss_peak_mb": 180.25,
+      "parsed_count": 75,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: memory (memory_text)"
+    },
+    {
+      "workload": "Memory Snapshot (Text)",
+      "size_category": "Medium",
+      "input_bytes": 29080,
+      "record_count": 750,
+      "wall_clock_ms": 83.71,
+      "throughput_records_sec": 8959.32,
+      "throughput_mb_sec": 0.33,
+      "heap_peak_kb": 1165.85,
+      "rss_peak_mb": 180.25,
+      "parsed_count": 750,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: memory (memory_text)"
+    },
+    {
+      "workload": "Memory Snapshot (Text)",
+      "size_category": "Large",
+      "input_bytes": 290349,
+      "record_count": 7500,
+      "wall_clock_ms": 898.64,
+      "throughput_records_sec": 8345.91,
+      "throughput_mb_sec": 0.31,
+      "heap_peak_kb": 11558.67,
+      "rss_peak_mb": 180.25,
+      "parsed_count": 7500,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: memory (memory_text)"
+    },
+    {
+      "workload": "Structured Sensor (JSON)",
+      "size_category": "Small",
+      "input_bytes": 15842,
+      "record_count": 50,
+      "wall_clock_ms": 15.51,
+      "throughput_records_sec": 3223.31,
+      "throughput_mb_sec": 0.97,
+      "heap_peak_kb": 138.1,
+      "rss_peak_mb": 180.25,
+      "parsed_count": 50,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: json (json_document)"
+    },
+    {
+      "workload": "Structured Sensor (JSON)",
+      "size_category": "Medium",
+      "input_bytes": 158892,
+      "record_count": 500,
+      "wall_clock_ms": 146.42,
+      "throughput_records_sec": 3414.86,
+      "throughput_mb_sec": 1.03,
+      "heap_peak_kb": 1309.76,
+      "rss_peak_mb": 180.25,
+      "parsed_count": 500,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: json (json_document)"
+    },
+    {
+      "workload": "Structured Sensor (JSON)",
+      "size_category": "Large",
+      "input_bytes": 796392,
+      "record_count": 2500,
+      "wall_clock_ms": 762.2,
+      "throughput_records_sec": 3279.97,
+      "throughput_mb_sec": 1.0,
+      "heap_peak_kb": 6458.39,
+      "rss_peak_mb": 180.25,
+      "parsed_count": 2500,
+      "rejected_count": 0,
+      "skipped_count": 0,
+      "status": "PASSED",
+      "notes": "Detected: json (json_document)"
+    }
+  ],
+  "workflow_validation": {
+    "stage_1_case_creation": {
+      "case_id": 15,
+      "case_number": "CASE-VAL-B1A964",
+      "status": "OK"
+    },
+    "stage_2_evidence_packaging": {
+      "zip_path": "/tmp/dfis_benchmarks/CASE-VAL-B1A964_Evidence_Package.zip",
+      "size_bytes": 88145,
+      "sha256": "c5816eea174b956f1aefa83005f70abd96118fd4179862ab3efae6ca49fe2fc3",
+      "status": "OK"
+    },
+    "stage_3_evidence_hashing_and_custody": {
+      "evidence_id": 15,
+      "recorded_sha256": "c5816eea174b956f1aefa83005f70abd96118fd4179862ab3efae6ca49fe2fc3",
+      "integrity_verified": true,
+      "status": "OK"
+    },
+    "stage_4_5_artifact_normalization": {
+      "total_artifacts": 766,
+      "schema_compliant": true,
+      "status": "OK"
+    },
+    "stage_6_timeline_deduplication": {
+      "timeline_events_count": 766,
+      "deduplication_intact": true,
+      "status": "OK"
+    },
+    "stage_7_detection_execution": {
+      "summary": {
+        "case_id": 15,
+        "scanned_events_count": 766,
+        "scanned_files_count": 1,
+        "rules_evaluated_count": 13,
+        "new_detections_count": 0,
+        "existing_detections_count": 0,
+        "total_detections_count": 0,
+        "yara_available": false,
+        "yara_status_message": "yara-python is not installed. YARA scanning was skipped.",
+        "status": "partial",
+        "skipped_items": [
+          {
+            "item_type": "subsystem",
+            "identifier": "yara",
+            "reason": "yara-python runtime dependency is not installed.",
+            "status": "skipped"
+          }
+        ],
+        "errors": [],
+        "integrity_failures": [],
+        "detections": []
+      },
+      "detections_count": 0,
+      "evidentiary_state_preserved": true,
+      "status": "OK"
+    },
+    "stage_8_investigation_and_risk_analysis": {
+      "risk_score": 65,
+      "findings_count": 1,
+      "next_actions_count": 7,
+      "status": "OK"
+    },
+    "stage_9_grounded_rag_qa": {
+      "answer_length": 252,
+      "intent": "GENERAL",
+      "generator_provider": "dfis_grounded_engine",
+      "status": "OK"
+    },
+    "stage_10_report_and_export_traceability": {
+      "original_sha256": "c5816eea174b956f1aefa83005f70abd96118fd4179862ab3efae6ca49fe2fc3",
+      "download_sha256": "c5816eea174b956f1aefa83005f70abd96118fd4179862ab3efae6ca49fe2fc3",
+      "on_disk_sha256": "c5816eea174b956f1aefa83005f70abd96118fd4179862ab3efae6ca49fe2fc3",
+      "hashes_match": true,
+      "immutability_verified": true,
+      "status": "OK"
+    }
+  },
+  "scalability_and_latency": {
+    "api_latencies": {
+      "GET /api/health": {
+        "p50_ms": 2.05,
+        "p95_ms": 3.47,
+        "avg_ms": 2.27,
+        "min_ms": 1.75,
+        "max_ms": 7.54
+      },
+      "GET /api/cases": {
+        "p50_ms": 10.51,
+        "p95_ms": 14.47,
+        "avg_ms": 10.94,
+        "min_ms": 8.21,
+        "max_ms": 18.87
+      },
+      "GET /api/detections/rules": {
+        "p50_ms": 3.22,
+        "p95_ms": 3.55,
+        "avg_ms": 3.18,
+        "min_ms": 2.77,
+        "max_ms": 3.65
+      },
+      "GET /api/llm/status": {
+        "p50_ms": 83.39,
+        "p95_ms": 108.76,
+        "avg_ms": 86.43,
+        "min_ms": 74.89,
+        "max_ms": 122.48
+      }
+    }
+  },
+  "negative_resilience": {
+    "corrupted_zip": {
+      "integrity_ok": true,
+      "warnings_count": 0,
+      "handled_gracefully": true
+    },
+    "malformed_xml": {
+      "parsed_records": 1,
+      "handled_without_crash": true
+    },
+    "truncated_pcap": {
+      "parsed_packets": 0,
+      "handled_without_crash": true
+    },
+    "sigma_redos_handling": {
+      "catastrophic_backtracking_rejected": true,
+      "rejection_diagnostic": "Potentially catastrophic backtracking regex detected (ReDoS risk): '(a+)+$'. (field: 'description', selection: 'selection')",
+      "fail_closed_verified": true
+    }
+  }
+}
