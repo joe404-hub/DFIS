@@ -58,6 +58,10 @@ import UserManagementModal from "./auth/UserManagementModal.jsx";
 import { useAuth } from "./auth/AuthContext.jsx";
 import { NewCaseModal, IngestModal, AcquireModal, LlmConfigModal } from "./components/Modals.jsx";
 import { escapeHtml, riskClass, sourceColor, formatClassification, parseForensicAnswer } from "./utils/forensicParser.js";
+<<<<<<< HEAD
+=======
+import { filterTimelineForCase, createLoadSequencer } from "./utils/caseTimeline.js";
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
 import { api } from "./utils/api.js";
 
 async function queryLocalOllamaFromBrowser(baseUrl, model, messages, temperature = 0.1) {
@@ -122,6 +126,13 @@ export default function App() {
   const [active, setActive] = useState(null);
   const [detail, setDetail] = useState(null);
   const [timeline, setTimeline] = useState([]);
+<<<<<<< HEAD
+=======
+  // Case-scoped timeline load state for the CURRENT selection:
+  //   idle → no case selected | loading → fetching | ready → data shown | error → fetch failed
+  const [timelineStatus, setTimelineStatus] = useState("idle");
+  const [timelineError, setTimelineError] = useState(null);
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
   const [evidenceList, setEvidenceList] = useState([]);
   const [graph, setGraph] = useState({ nodes: [], edges: [] });
   const [inv, setInv] = useState(null);
@@ -229,6 +240,19 @@ export default function App() {
   const tlInst = useRef(null);
   const netInst = useRef(null);
   const tableContainerRef = useRef(null);
+<<<<<<< HEAD
+=======
+
+  // Request sequencer for case-scoped loads (see utils/caseTimeline.js):
+  // guarantees a late response from a previously selected case can never
+  // overwrite the case that was selected afterwards.
+  const loadSeqRef = useRef(null);
+  if (!loadSeqRef.current) loadSeqRef.current = createLoadSequencer();
+
+  // Cleanup on unmount: invalidate outstanding requests so no late response
+  // can write state after the workspace has been torn down.
+  useEffect(() => () => loadSeqRef.current.dispose(), []);
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
 
   const loadCases = async () => {
     try {
@@ -246,18 +270,59 @@ export default function App() {
 
   const loadCase = async (id) => {
     if (!id) return;
+<<<<<<< HEAD
     setBusy(true);
     try {
       const [d, t, evs, g, invr, recr] = await Promise.all([
         api(`/api/cases/${id}`).then((x) => x.json()).catch(() => null),
         api(`/api/cases/${id}/timeline`).then((x) => x.json()).catch(() => []),
+=======
+    // Request sequencing: every load supersedes the in-flight one, so a late
+    // response from a previously selected case can never overwrite this case.
+    const seq = loadSeqRef.current.begin();
+    if (seq < 0) return; // sequencer disposed (workspace unmounted)
+    setBusy(true);
+    try {
+      const [d, tRes, evs, g, invr, recr] = await Promise.all([
+        api(`/api/cases/${id}`).then((x) => x.json()).catch(() => null),
+        // Timeline failures must surface as an explicit error state instead of
+        // silently degrading to an empty list (which is indistinguishable from
+        // a case that genuinely has no events).
+        api(`/api/cases/${id}/timeline`)
+          .then((x) => x.json())
+          .then((data) => ({ ok: true, data }))
+          .catch((err) => ({ ok: false, error: err })),
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
         api(`/api/cases/${id}/evidence`).then((x) => x.json()).catch(() => []),
         api(`/api/cases/${id}/graph`).then((x) => x.json()).catch(() => ({ nodes: [], edges: [] })),
         api(`/api/cases/${id}/investigation`).then((x) => x.json()).catch(() => null),
         api(`/api/cases/${id}/recommendations`).then((x) => x.json()).catch(() => []),
       ]);
+<<<<<<< HEAD
       if (d) setDetail(d);
       setTimeline(Array.isArray(t) ? t : []);
+=======
+      // A newer selection/load started while this one was in flight → discard
+      // the whole response (out-of-order protection).
+      if (!loadSeqRef.current.isCurrent(seq)) return;
+
+      if (d) setDetail(d);
+      if (tRes.ok) {
+        // Defense in depth: only events attributed to this case are stored.
+        setTimeline(filterTimelineForCase(Array.isArray(tRes.data) ? tRes.data : [], id));
+        setTimelineStatus("ready");
+        setTimelineError(null);
+      } else {
+        setTimeline([]);
+        setTimelineStatus("error");
+        setTimelineError(
+          tRes.error?.message ||
+            (typeof tRes.error?.status === "number"
+              ? `Timeline request failed (HTTP ${tRes.error.status}).`
+              : "Timeline request failed.")
+        );
+      }
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
       setEvidenceList(Array.isArray(evs) ? evs : []);
       setGraph(g || { nodes: [], edges: [] });
       setInv(invr);
@@ -271,12 +336,221 @@ export default function App() {
         addAuditLog("CASE_ACCESSED", "CASE", d.case_number, `Loaded investigation workspace for ${d.title}`);
       }
     } catch (err) {
+<<<<<<< HEAD
       console.error("Failed to load case detail:", err);
+=======
+      if (!loadSeqRef.current.isCurrent(seq)) return;
+      console.error("Failed to load case detail:", err);
+      setTimeline([]);
+      setTimelineStatus("error");
+      setTimelineError(err?.message || "Failed to load the case timeline.");
+    } finally {
+      if (loadSeqRef.current.isCurrent(seq)) setBusy(false);
+    }
+  };
+
+  const loadLlmStatus = async (customConfig) => {
+    const cfg = customConfig || llmConfig;
+    try {
+      const res = await api(`/api/llm/status?base_url=${encodeURIComponent(cfg.base_url || "")}&model=${encodeURIComponent(cfg.model || "")}`).then((x) => x.json());
+      setLlmStatus(res);
+      return res;
+    } catch {
+      const fallbackStatus = { connected: false, model: cfg.model || "llama3.2:3b", mode: "offline_grounded_fallback" };
+      setLlmStatus(fallbackStatus);
+      return fallbackStatus;
+    }
+  };
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      loadCases();
+      loadLlmStatus();
+    } else {
+      setCases([]);
+      setActive(null);
+      setDetail(null);
+      setTimeline([]);
+      setTimelineStatus("idle");
+      setTimelineError(null);
+      setLlmStatus(null);
+    }
+  }, [isAuthenticated]);
+
+  // CASE SELECTION — immediate case isolation (Step 2)
+  // `active` only changes when the user selects a different case, so every
+  // piece of case-scoped state currently on screen belongs to the PREVIOUS
+  // case. Drop all of it synchronously — before any network request starts —
+  // then load the new case. The previous case's timeline can therefore never
+  // be displayed (even transiently) under the new selection.
+  useEffect(() => {
+    if (!active) {
+      setTimelineStatus("idle");
+      setTimelineError(null);
+      return;
+    }
+    setDetail(null);
+    setTimeline([]);
+    setEvidenceList([]);
+    setGraph({ nodes: [], edges: [] });
+    setInv(null);
+    setRecs([]);
+    setSelectedEvent(null);
+    setAnswer("");
+    setGenerator(null);
+    setAnswerMeta(null);
+    setSearch("");
+    setTimelineStatus("loading");
+    setTimelineError(null);
+
+    loadCase(active);
+  }, [active]);
+
+  // Synchronized Selection Handler (Timeline ↔ Table ↔ AI Copilot)
+  const handleSelectEvent = (event) => {
+    if (!event) return;
+    setSelectedEvent(event);
+    if (event.timestamp && tlInst.current) {
+      try {
+        tlInst.current.setSelection(event.id);
+        tlInst.current.moveTo(event.timestamp);
+      } catch {}
+    }
+    const rowEl = document.getElementById(`timeline-row-${event.id}`);
+    if (rowEl) {
+      rowEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+    addAuditLog("EVENT_SELECTED", "ARTIFACT", `#${event.id}`, `${event.event_type} (${event.source_type})`);
+  };
+
+  // Vis Timeline initialization with Black & Emerald theme & Structured Lane Headers
+  useEffect(() => {
+    const canvasMounted = Boolean(tlRef.current) && tab === 0 && currentView === "workspace";
+    if (!canvasMounted) {
+      // Canvas not on screen (other tab / view): tear the instance down so no
+      // previous case's markers or lanes can survive a case switch.
+      if (tlInst.current) {
+        try { tlInst.current.destroy(); } catch {}
+        tlInst.current = null;
+      }
+      return;
+    }
+    try {
+      // ALWAYS destroy the previous instance first — including when the newly
+      // selected case has zero events — otherwise the previous case's markers
+      // and correlation lanes stay on screen until the new data renders.
+      if (tlInst.current) {
+        try { tlInst.current.destroy(); } catch {}
+        tlInst.current = null;
+      }
+      tlRef.current.replaceChildren();
+
+      const filtered = filterTimelineForCase(timeline, active).filter((e) => e && e.timestamp);
+      if (!filtered.length) return;
+
+      const sourceLabels = {
+        windows_event: "▣ WINDOWS LOGS",
+        registry: "▣ REGISTRY HIVES",
+        browser: "▣ BROWSER ACTIVITY",
+        network: "▣ NETWORK TRAFFIC",
+        filesystem: "▣ FILE SYSTEM",
+        memory: "▣ MEMORY SNAPSHOT",
+        correlated: "▣ CORRELATED CLUSTERS",
+      };
+
+      const uniqueSources = [...new Set(filtered.map((e) => e.source_type || "other"))];
+      const groups = new DataSet(
+        uniqueSources.map((src) => ({
+          id: src,
+          content: `<span style="color:#3dffae;font-weight:800;font-size:10px;letter-spacing:0.06em;">${sourceLabels[src] || src.toUpperCase()}</span>`,
+          style: "color:#8fa89d;font-weight:700;font-size:11px;padding:6px 10px;background-color:#07140f;border-bottom:1px solid rgba(61, 255, 174, 0.08);",
+        }))
+      );
+
+      const items = new DataSet(
+        filtered.map((e) => {
+          const shortTitle = escapeHtml(e.target || e.object || e.process || e.description || "").slice(0, 36);
+          return {
+            id: e.id,
+            content: `<div class="tl-item-content"><span class="tl-tag ${e.source_type || "other"}">${e.event_type || "EVENT"}</span> <span class="tl-title">${shortTitle}</span></div>`,
+            start: e.timestamp,
+            group: e.source_type || "other",
+            className: `tl-src-${e.source_type || "other"} ${e.source_type === "correlated" ? "tl-correlated" : riskClass(e)}`,
+            title: `[${e.source_type || "unknown"}] ${e.event_type || ""}\n${e.description || ""}\nTime: ${e.timestamp || ""}`,
+          };
+        })
+      );
+
+      tlInst.current = new Timeline(tlRef.current, items, groups, {
+        stack: true,
+        stackSubgroups: true,
+        orientation: "top",
+        margin: { item: { horizontal: 8, vertical: 10 }, axis: 6 },
+        zoomKey: "ctrlKey",
+        minHeight: "300px",
+        maxHeight: "440px",
+        verticalScroll: true,
+        showCurrentTime: false,
+      });
+
+      tlInst.current.on("select", (properties) => {
+        const selectedId = properties.items[0];
+        const match = (timeline || []).find((e) => e && e.id === selectedId);
+        if (match) {
+          handleSelectEvent(match);
+        }
+      });
+    } catch (err) {
+      console.warn("Timeline init error:", err);
+    }
+  }, [timeline, tab, currentView, active]);
+
+  // Vis Network Graph initialization
+  useEffect(() => {
+    if (!netRef.current || tab !== 1 || currentView !== "workspace") return;
+    try {
+      if (netInst.current) {
+        try { netInst.current.destroy(); } catch {}
+      }
+      netInst.current = new Network(
+        netRef.current,
+        { nodes: graph?.nodes || [], edges: graph?.edges || [] },
+        {
+          nodes: { shape: "dot", size: 14, font: { color: "#eefaf4", size: 12, face: "Inter" } },
+          edges: { color: "rgba(61, 255, 174, 0.2)", font: { color: "#8fa89d", size: 10 }, arrows: "to" },
+          physics: { stabilization: true },
+        }
+      );
+    } catch (err) {
+      console.warn("Network init error:", err);
+    }
+  }, [graph, tab, currentView]);
+
+  const finding = detail?.findings?.[0];
+
+  const upload = async (file) => {
+    if (!can("canImport")) {
+      alert("Permission denied: Examiner or Admin role required to import evidence packages.");
+      return;
+    }
+    const fd = new FormData();
+    fd.append("file", file);
+    setBusy(true);
+    try {
+      const res = await api(`/api/cases/${active}/evidence`, { method: "POST", body: fd }).then((x) => x.json());
+      setIngestModal(res);
+      addAuditLog("EVIDENCE_IMPORTED", "PACKAGE", res.filename, `Imported ZIP container (SHA-256: ${res.sha256?.slice(0, 16)}...)`);
+      await loadCases();
+      await loadCase(active);
+    } catch (err) {
+      alert("Upload failed: " + err);
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
     } finally {
       setBusy(false);
     }
   };
 
+<<<<<<< HEAD
   const loadLlmStatus = async (customConfig) => {
     const cfg = customConfig || llmConfig;
     try {
@@ -429,17 +703,53 @@ export default function App() {
       await loadCase(active);
     } catch (err) {
       alert("Upload failed: " + err);
-    } finally {
-      setBusy(false);
-    }
-  };
-
+=======
   const acquireEvidence = async () => {
     if (!can("canAcquire")) {
       alert("Permission denied: Examiner or Admin role required to trigger endpoint evidence acquisition.");
       return;
     }
     setBusy(true);
+    try {
+      const res = await api(`/api/cases/${active}/acquire`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: acquireMode,
+          policy: policy,
+          notes: `Authorized acquisition by ${currentUser?.name || detail?.investigator || "Examiner"}`,
+        }),
+      }).then((x) => x.json());
+      setAcquireModal(false);
+      setIngestModal({
+        filename: res.package_filename,
+        sha256: res.package_sha256,
+        summary: res.report.ingestion_summary,
+      });
+      addAuditLog("EVIDENCE_ACQUIRED", "POLICY_AGENT", res.package_filename, `Acquisition mode: ${acquireMode}`);
+      await loadCases();
+      await loadCase(active);
+    } catch (err) {
+      alert("Acquisition failed: " + err);
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
+    } finally {
+      setBusy(false);
+    }
+  };
+
+<<<<<<< HEAD
+  const acquireEvidence = async () => {
+    if (!can("canAcquire")) {
+      alert("Permission denied: Examiner or Admin role required to trigger endpoint evidence acquisition.");
+      return;
+    }
+=======
+  const ask = async (customQ) => {
+    const questionText = customQ || q;
+    if (!questionText || !questionText.trim()) return;
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
+    setBusy(true);
+    addAuditLog("AI_QUERY_INITIATED", "AI_COPILOT", "llama3.2:3b", questionText);
     try {
       const res = await api(`/api/cases/${active}/acquire`, {
         method: "POST",
@@ -578,6 +888,7 @@ export default function App() {
     addAuditLog("TASK_STATUS_UPDATED", "CHECKLIST", `#${id}`, `Status updated to ${status}`);
     await loadCase(active);
   };
+<<<<<<< HEAD
 
   const verifyEvidence = async (evId) => {
     setBusy(true);
@@ -637,6 +948,80 @@ export default function App() {
 
   const risk = inv?.risk_score || finding?.risk_score || 0;
   const isCaseAuthorized = detail ? hasCaseAccess(detail.case_number) : true;
+=======
+
+  const verifyEvidence = async (evId) => {
+    setBusy(true);
+    try {
+      const res = await api(`/api/cases/${active}/verify/${evId}`, { method: "POST" }).then((x) => x.json());
+      addAuditLog("EVIDENCE_HASH_VERIFIED", "EVIDENCE", `#${evId}`, res.ok ? "SHA-256 integrity check passed" : "Hash mismatch detected");
+      await loadCase(active);
+      alert(res.ok ? "SHA-256 verified successfully!" : "Integrity check failed: hash mismatch!");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const focusEvidence = (evId) => {
+    if (!evId) return;
+    const numericId = parseInt(evId, 10);
+    const match = timeline.find((e) => e && (e.id === numericId || String(e.event_id) === String(evId)));
+    if (match) {
+      setTab(0);
+      handleSelectEvent(match);
+      setTimeout(() => {
+        const rowEl = document.getElementById(`timeline-row-${match.id}`);
+        if (rowEl) rowEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }, 100);
+    }
+  };
+
+  const filteredTimeline = useMemo(() => {
+    return (timeline || []).filter((e) => {
+      if (!e) return false;
+      if (sourceFilter !== "all" && e.source_type !== sourceFilter) return false;
+      if (search.trim()) {
+        const s = search.toLowerCase();
+        const blob = `${e.event_type || ""} ${e.artifact_type || ""} ${e.user || ""} ${e.process || ""} ${e.target || ""} ${e.object || ""} ${e.description || ""} ${e.source || ""} ${e.source_ip || ""} ${e.destination_ip || ""}`.toLowerCase();
+        if (!blob.includes(s)) return false;
+      }
+      return true;
+    });
+  }, [timeline, sourceFilter, search]);
+
+  // Case isolation filtering by RBAC
+  const userAccessibleCases = useMemo(() => {
+    return cases.filter((c) => hasCaseAccess(c.case_number));
+  }, [cases, currentUser]);
+
+  const filteredCases = useMemo(() => {
+    if (!caseSearch.trim()) return userAccessibleCases;
+    const cs = caseSearch.toLowerCase();
+    return userAccessibleCases.filter(
+      (c) =>
+        c &&
+        (c.case_number.toLowerCase().includes(cs) ||
+          (c.title || "").toLowerCase().includes(cs) ||
+          (c.investigator || "").toLowerCase().includes(cs))
+    );
+  }, [userAccessibleCases, caseSearch]);
+
+  const risk = inv?.risk_score || finding?.risk_score || 0;
+
+  // Case identity for the CURRENT selection. While the selected case is still
+  // loading (detail === null) we fall back to the case-list summary of the
+  // selected case, so the workspace header and guards always name the case the
+  // user picked — never the previously selected one.
+  const selectedCaseSummary = useMemo(
+    () => cases.find((c) => c.id === active) || null,
+    [cases, active]
+  );
+  const headerCase = detail && detail.id === active ? detail : selectedCaseSummary;
+
+  // RBAC guard evaluated against the SELECTED case (same rule as before, but
+  // no longer able to read a stale detail record from the previous case).
+  const isCaseAuthorized = headerCase ? hasCaseAccess(headerCase.case_number) : true;
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
   const isAdmin = currentUser?.role === "ADMIN";
 
   // INITIAL AUTH LOADING SCREEN
@@ -847,12 +1232,21 @@ export default function App() {
             </Typography>
           </Stack>
 
+<<<<<<< HEAD
           {/* Active Case Context Banner */}
           {detail && (
             <Stack direction="row" spacing={1.2} alignItems="center" sx={{ display: { xs: "none", md: "flex" } }}>
               <Chip
                 size="small"
                 label={detail.case_number}
+=======
+          {/* Active Case Context Banner — always the SELECTED case's identity */}
+          {headerCase && (
+            <Stack direction="row" spacing={1.2} alignItems="center" sx={{ display: { xs: "none", md: "flex" } }}>
+              <Chip
+                size="small"
+                label={headerCase.case_number}
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
                 sx={{
                   fontFamily: "JetBrains Mono, monospace",
                   fontSize: 10.5,
@@ -864,11 +1258,19 @@ export default function App() {
                 }}
               />
               <Typography variant="body2" sx={{ color: "#eefaf4", fontWeight: 700, fontSize: 12.5, maxWidth: 300, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+<<<<<<< HEAD
                 {detail.title}
               </Typography>
               <span style={{ color: "#2a4a3a" }}>•</span>
               <Typography variant="caption" sx={{ color: "#8fa89d", fontSize: 11, fontFamily: "JetBrains Mono" }}>
                 {timeline.length} ARTIFACTS
+=======
+                {headerCase.title}
+              </Typography>
+              <span style={{ color: "#2a4a3a" }}>•</span>
+              <Typography variant="caption" sx={{ color: "#8fa89d", fontSize: 11, fontFamily: "JetBrains Mono" }}>
+                {timelineStatus === "loading" ? "LOADING TIMELINE…" : `${timeline.length} ARTIFACTS`}
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
               </Typography>
               <span style={{ color: "#2a4a3a" }}>•</span>
               <Chip
@@ -935,7 +1337,11 @@ export default function App() {
                 size="small"
                 href={`/api/cases/${active}/report`}
                 target="_blank"
+<<<<<<< HEAD
                 onClick={() => addAuditLog("REPORT_EXPORTED", "REPORT", detail?.case_number, "Exported investigation report PDF")}
+=======
+                onClick={() => addAuditLog("REPORT_EXPORTED", "REPORT", headerCase?.case_number, "Exported investigation report PDF")}
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
                 startIcon={<DescriptionIcon sx={{ fontSize: 13 }} />}
                 sx={{
                   borderColor: "rgba(61, 255, 174, 0.25)",
@@ -1049,7 +1455,11 @@ export default function App() {
                   "& .MuiTabs-indicator": { bgcolor: "#3dffae", height: 2.5 },
                 }}
               >
+<<<<<<< HEAD
                 <Tab icon={<TimelineIcon sx={{ fontSize: 15 }} />} iconPosition="start" label={`Timeline (${timeline.length})`} />
+=======
+                <Tab icon={<TimelineIcon sx={{ fontSize: 15 }} />} iconPosition="start" label={timelineStatus === "loading" ? "Timeline (…)" : `Timeline (${timeline.length})`} />
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
                 <Tab icon={<HubIcon sx={{ fontSize: 15 }} />} iconPosition="start" label="Graph" />
                 <Tab icon={<FolderZipIcon sx={{ fontSize: 15 }} />} iconPosition="start" label={`Evidence (${evidenceList.length})`} />
                 <Tab icon={<SecurityIcon sx={{ fontSize: 15 }} />} iconPosition="start" label="AI Investigation" />
@@ -1068,7 +1478,11 @@ export default function App() {
                   Case Access Restricted
                 </Typography>
                 <Typography variant="body2" sx={{ color: "#8fa89d", maxWidth: 440, mx: "auto", mt: 1 }}>
+<<<<<<< HEAD
                   Your persona (<b>{currentUser.name}</b> · <code>{currentUser.role}</code>) does not have authorization to examine investigation <b>{detail?.case_number}</b>.
+=======
+                  Your persona (<b>{currentUser.name}</b> · <code>{currentUser.role}</code>) does not have authorization to examine investigation <b>{headerCase?.case_number}</b>.
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
                 </Typography>
                 <Button
                   variant="outlined"
@@ -1088,6 +1502,14 @@ export default function App() {
                   <TimelineWorkspace
                     timeline={timeline}
                     filteredTimeline={filteredTimeline}
+<<<<<<< HEAD
+=======
+                    caseId={active}
+                    caseNumber={headerCase?.case_number}
+                    status={timelineStatus}
+                    errorMessage={timelineError}
+                    onRetry={() => loadCase(active)}
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
                     search={search}
                     setSearch={setSearch}
                     sourceFilter={sourceFilter}
@@ -1286,9 +1708,15 @@ export default function App() {
                       </Button>
                     </Stack>
                     <Paper sx={{ p: 2.5, bgcolor: "#050f0b", border: "1px solid rgba(61, 255, 174, 0.12)", borderRadius: "10px" }}>
+<<<<<<< HEAD
                       <Typography variant="h6" sx={{ color: "#3dffae", fontWeight: 700 }}>{detail?.title}</Typography>
                       <Typography variant="body2" sx={{ color: "#8fa89d", my: 1, fontFamily: "JetBrains Mono, monospace", fontSize: 11.5 }}>
                         Case: {detail?.case_number} | Examiner: {detail?.investigator} | Status: {detail?.status}
+=======
+                      <Typography variant="h6" sx={{ color: "#3dffae", fontWeight: 700 }}>{headerCase?.title}</Typography>
+                      <Typography variant="body2" sx={{ color: "#8fa89d", my: 1, fontFamily: "JetBrains Mono, monospace", fontSize: 11.5 }}>
+                        Case: {headerCase?.case_number} | Examiner: {headerCase?.investigator} | Status: {headerCase?.status}
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
                       </Typography>
                       <Divider sx={{ my: 1.5, borderColor: "rgba(61, 255, 174, 0.1)" }} />
                       <Typography variant="subtitle2" sx={{ fontWeight: 700, color: "#eefaf4" }}>Summary Finding:</Typography>
@@ -1377,7 +1805,11 @@ export default function App() {
             onOpenSettings={() => setLlmModal(true)}
             selectedEvent={selectedEvent}
             setSelectedEvent={setSelectedEvent}
+<<<<<<< HEAD
             caseNumber={detail?.case_number}
+=======
+            caseNumber={headerCase?.case_number}
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
             artifactCount={timeline.length}
           />
 

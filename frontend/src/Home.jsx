@@ -282,4 +282,8 @@ function GraphLine({ label, points }) {
       </div>
     </div>
   );
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> 9a004d5df35da3a7409df062cd3c0f6c9787efb5
